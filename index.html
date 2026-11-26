@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Confusion Framework</title>
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one reading column with the instrument panel alone: the noisy image and the map side by
+   side, in the same coordinates (brighter source at the centre), with the controls. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --sunken: #e4e9f0; --ink: #1b1f26; --muted: #5a6472;
+  --line: #cfd6e0; --accent: #1a62a8; --accent-ink: #0b2f66; --accent-soft: #dfeaf6;
+  --sep: #2e8b57; --sep-soft: #dcefe4; --false: #d62728; --false-soft: #f7dcdc;
+  --miss: #4b77be; --miss-soft: #dde6f4; --none: #8a93a0; --none-soft: #e6e9ee;
+  --map-lo: #ffffff; --map-hi: #0b2f66; --map-line: #1b1f26;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d131c; --surface: #161e2b; --sunken: #1e2838; --ink: #e7ecf3; --muted: #9aa6b6;
+  --line: #2c394d; --accent: #78aee6; --accent-ink: #b9d6f5; --accent-soft: #1d2f47;
+  --sep: #5fc48a; --sep-soft: #183326; --false: #f0706f; --false-soft: #3f1f22;
+  --miss: #86a8e2; --miss-soft: #1d2b46; --none: #8793a3; --none-soft: #222c3a;
+  --map-lo: #161e2b; --map-hi: #cfe3fa; --map-line: #e7ecf3; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d131c; --surface: #161e2b; --sunken: #1e2838; --ink: #e7ecf3; --muted: #9aa6b6;
+  --line: #2c394d; --accent: #78aee6; --accent-ink: #b9d6f5; --accent-soft: #1d2f47;
+  --sep: #5fc48a; --sep-soft: #183326; --false: #f0706f; --false-soft: #3f1f22;
+  --miss: #86a8e2; --miss-soft: #1d2b46; --none: #8793a3; --none-soft: #222c3a;
+  --map-lo: #161e2b; --map-hi: #cfe3fa; --map-line: #e7ecf3; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 1060px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: var(--accent); }
+h1, h2, h3 { color: var(--accent-ink); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.75rem, 5.2vw, 2.7rem); letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.3rem, 3.6vw, 1.7rem); }
+h3 { font-size: 1.02rem; }
+p { margin: 0; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.lede { font-size: 1.1rem; max-width: 62ch; color: var(--ink); }
+.muted { color: var(--muted); }
+.v { font-family: var(--serif); font-style: italic; font-weight: 600; color: var(--accent); }   /* S and L */
+.num { font-variant-numeric: tabular-nums; }
+header.top { display: grid; gap: 10px; padding-block: 8px 22px; }
+section { display: grid; gap: 14px; padding-block: 22px; border-top: 1px solid var(--line); min-width: 0; }
+section > .sub { max-width: 68ch; color: var(--muted); }
+
+/* ---- the bar of outcomes */
+.zones { display: grid; gap: 6px; }
+.track { position: relative; height: 46px; border-radius: 8px; overflow: hidden; display: flex; background: var(--sunken); }
+.zone { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 0.74rem; font-weight: 700; line-height: 1.1; padding: 0 4px; min-width: 0; overflow: hidden; }
+.zone.miss { background: var(--miss-soft); color: var(--miss); }
+.zone.false { background: var(--false-soft); color: var(--false); }
+.zone.sep { background: var(--sep-soft); color: var(--sep); }
+.marker { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--ink); border-radius: 2px; transform: translateX(-1.5px); }
+.scale { position: relative; height: 34px; font-size: 0.76rem; color: var(--muted); }
+.scale span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.scale span.edge { top: 15px; color: var(--ink); font-weight: 600; }
+.axis-label { font-size: 0.78rem; color: var(--muted); text-align: center; }
+
+/* ---- the instrument panel */
+.panel { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.card h3 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.card h3 small { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--sunken); touch-action: none; }
+#img { cursor: pointer; aspect-ratio: 1; }
+#map { cursor: grab; aspect-ratio: 1; }
+.verdict { border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; border: 1px solid transparent; }
+.verdict b { font-size: 1.08rem; }
+.verdict.sep { background: var(--sep-soft); border-color: var(--sep); } .verdict.sep b { color: var(--sep); }
+.verdict.false { background: var(--false-soft); border-color: var(--false); } .verdict.false b { color: var(--false); }
+.verdict.miss { background: var(--miss-soft); border-color: var(--miss); } .verdict.miss b { color: var(--miss); }
+.verdict.none { background: var(--none-soft); border-color: var(--none); } .verdict.none b { color: var(--muted); }
+.controls { display: grid; gap: 12px; }
+.ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
+.ctl label { font-size: 0.9rem; font-weight: 600; }
+.ctl output { font-family: var(--mono); font-size: 0.9rem; color: var(--accent-ink); }
+.ctl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 28px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button, .chip { font: inherit; font-size: 0.86rem; padding: 7px 11px; background: var(--surface); color: var(--ink); border: 0; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.chip { border: 1px solid var(--line); border-radius: 8px; }
+.chip[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+button:focus-visible, input:focus-visible, a:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.readout div { background: var(--sunken); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.readout dt { font-size: 0.72rem; color: var(--muted); line-height: 1.2; }
+.readout dd { margin: 2px 0 0; font-family: var(--mono); font-size: 1.05rem; color: var(--accent-ink); }
+dl { margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.legend i.l-sep { background: var(--sep); } .legend i.l-false { background: var(--false); } .legend i.l-miss { background: var(--miss); }
+.legend i.l-edge { background: transparent; border: 2px solid var(--false); border-radius: 50%; }
+.legend b.sym { font-weight: 700; color: var(--ink); margin-right: 4px; }
+.fitline { margin: 0; font-size: 0.88rem; background: var(--sunken); border-radius: 8px; padding: 8px 10px; }
+.fitline[hidden] { display: none; }
+.fitline b { color: var(--accent-ink); }
+.fitline .other { color: var(--muted); }
+
+footer { border-top: 1px solid var(--line); padding-block: 18px 0; font-size: 0.86rem; color: var(--muted); display: grid; gap: 6px; }
+@media (prefers-reduced-motion: no-preference) { .marker { transition: left 120ms ease-out; } }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+
+<header class="top">
+  <p class="eyebrow">Companion to the poster &middot; HWO2026, Paris</p>
+  <h1>When two planets look like one</h1>
+  <p class="lede">How much signal does it take to tell a planet from its neighbor, and what does an observer report when there is not enough? One number answers both.</p>
+</header>
+
+<!-- ================================================================ try it -->
+<section id="try" aria-labelledby="try-h">
+  <h2 id="try-h">Try it</h2>
+  <p class="sub">Two point sources behind a telescope. Move the companion, change its brightness, and give it more or less signal. The verdict is what a careful observer, who assumes no more sources than the data require, reports.</p>
+
+  <div class="panel">
+    <div class="card">
+      <h3>What the detector sees <small>tap for new noise</small></h3>
+      <canvas id="img" width="480" height="480" tabindex="0" role="img" aria-label="Simulated image of the two sources with noise"></canvas>
+      <div class="row">
+        <button type="button" class="chip" id="b-marks" aria-pressed="true">Show the answer</button>
+        <button type="button" class="chip" id="b-fit" aria-pressed="false">Show fitted sources</button>
+      </div>
+      <div class="legend" id="legend-img"></div>
+      <p class="fitline" id="fit-out" aria-live="polite" hidden></p>
+      <div class="verdict" id="verdict" aria-live="polite"><b id="verdict-t"></b><span id="verdict-d"></span></div>
+      <div class="zones" aria-hidden="true">
+        <div class="track" id="track"><div class="zone miss" id="z-miss"></div><div class="zone false" id="z-false"></div><div class="zone sep" id="z-sep"></div><div class="marker" id="marker"></div></div>
+        <div class="scale" id="scale"></div>
+        <div class="axis-label">S/N of the fainter source, in units of the detection limit</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>The map <small>drag the companion</small></h3>
+      <canvas id="map" width="600" height="600" tabindex="0" role="img" aria-label="Map of the signal-to-noise ratio needed to separate a companion from the source at the centre"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="controls">
+        <div class="ctl"><label for="c-sep">Separation</label><output id="o-sep" for="c-sep"></output>
+          <input type="range" id="c-sep" min="0.05" max="1.6" step="0.01" value="0.7"></div>
+        <div class="ctl"><label for="c-rho">Companion brightness (fraction of the other)</label><output id="o-rho" for="c-rho"></output>
+          <input type="range" id="c-rho" min="-1.7" max="0" step="0.01" value="-0.3"></div>
+        <div class="ctl"><label for="c-x">S/N of the fainter source &divide; detection limit</label><output id="o-x" for="c-x"></output>
+          <input type="range" id="c-x" min="-0.3" max="1.5" step="0.01" value="0.15"></div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Instrument">
+            <button type="button" id="b-airy" aria-pressed="true">Clear aperture</button>
+            <button type="button" id="b-gauss" aria-pressed="false">Gaussian beam</button>
+          </div>
+          <button type="button" class="chip" id="b-tint" aria-pressed="true">Color by what is reported</button>
+        </div>
+      </div>
+      <dl class="readout">
+        <div><dt>S/N needed, <span class="v">S</span></dt><dd id="r-s"></dd></div>
+        <div><dt>false source from, <span class="v">L</span></dt><dd id="r-l"></dd></div>
+        <div><dt>exposure to separate</dt><dd id="r-t"></dd></div>
+      </dl>
+    </div>
+  </div>
+  <p class="sub">The image is drawn for a detection limit of S/N = 5. <span class="v">S</span> and <span class="v">L</span> do not depend on that choice, nor on the exposure: they depend on the geometry, the brightness ratio and the shape of the background. The verdict is the one for the average image. The fitted sources come from the noisy image on screen, so close to an edge of the bar they can fall on either side: at <span class="v">S</span> itself about half of the images give two sources. Tap the image to draw new noise.</p>
+</section>
+
+<footer>
+  <p><b>Photobombing for the Habitable Worlds Observatory.</b> Drinor Cacaj, Prabal Saxena, Christopher C. Stark, Corey Spohn. NASA Goddard Space Flight Center.</p>
+  <p>The criterion was introduced in Cacaj et al. 2025, AJ 169, 244: <a href="https://doi.org/10.3847/1538-3881/adbe6c">doi.org/10.3847/1538-3881/adbe6c</a>.</p>
+</footer>
+
+</div>
+
+<script>
+(function () {
+'use strict';
+/* ------------------------------------------------------------------ instrument
+   Overlap kernel K(s) of two unit responses a distance s apart.
+   Clear circular aperture: tabulated from the exact computation (step KDS, in lambda/D).
+   Gaussian beam: closed form, s in units of the full width at half maximum. */
+var KT = [1,0.9994,0.99760205,0.99461228,0.99044083,0.98510189,0.97861352,0.97099763,0.96227986,0.95248941,0.94165894,0.92982436,0.9170247,0.90330187,0.88870046,0.87326755,0.85705245,0.84010644,0.8224826,0.80423544,0.78542076,0.76609528,0.74631648,0.72614224,0.70563065,0.6848397,0.66382707,0.64264985,0.62136432,0.60002569,0.57868791,0.55740345,0.53622308,0.51519573,0.49436826,0.47378536,0.45348937,0.43352017,0.41391508,0.39470873,0.37593306,0.35761716,0.33978732,0.32246696,0.30567661,0.28943397,0.27375387,0.25864834,0.24412667,0.23019547,0.21685872,0.2041179,0.19197207,0.18041798,0.16945021,0.15906127,0.14924174,0.13998043,0.13126452,0.12307967,0.11541023,0.10823934,0.10154913,0.09532081,0.08953488,0.08417124,0.07920936,0.07462837,0.07040726,0.06652496,0.06296047,0.059693,0.05670203,0.05396745,0.05146965,0.04918957,0.04710881,0.04520966,0.04347518,0.04188927,0.04043665,0.03910294,0.03787465,0.03673923,0.03568504,0.03470138,0.03377846,0.0329074,0.0320802,0.03128975,0.03052972,0.02979463,0.02907972,0.02838098,0.02769505,0.02701921,0.02635134,0.02568981,0.02503351,0.02438174,0.02373421,0.02309094,0.02245226,0.02181872,0.0211911,0.02057029,0.01995736,0.0193534,0.01875957,0.01817707,0.01760704,0.0170506,0.01650883,0.01598269,0.01547306,0.01498072,0.01450631,0.01405034,0.01361322,0.01319517,0.01279632,0.01241664,0.01205598,0.01171405,0.01139047,0.01108473,0.01079622,0.01052426,0.01026806,0.01002681,0.0097996,0.0095855,0.00938356,0.00919281,0.00901225,0.00884091,0.00867783,0.00852207,0.00837273,0.00822895,0.00808992,0.00795487,0.00782311,0.00769401,0.00756699,0.00744156,0.00731729,0.00719381,0.00707084,0.00694813,0.00682554,0.00670296,0.00658033,0.00645768,0.00633505,0.00621254,0.00609029,0.00596846,0.00584725,0.00572687,0.00560754,0.00548952,0.00537304,0.00525835,0.00514568,0.00503526,0.00492732,0.00482204,0.00471961,0.00462018,0.00452389,0.00443084,0.00434112,0.00425478,0.00417185,0.00409231,0.00401615,0.00394331,0.00387371,0.00380726,0.00374382,0.00368327,0.00362545,0.00357018,0.0035173,0.00346661,0.00341793,0.00337105,0.00332578,0.00328193,0.00323931,0.00319774,0.00315704,0.00311705,0.00307762,0.00303862,0.00299991,0.0029614,0.00292298,0.00288459,0.00284616,0.00280765,0.00276903,0.00273029,0.00269143,0.00265246,0.00261342,0.00257433,0.00253525,0.00249623,0.00245734,0.00241864,0.00238022,0.00234213,0.00230447,0.0022673,0.0022307,0.00219474,0.00215949,0.002125,0.00209135,0.00205856,0.00202669,0.00199578,0.00196583,0.00193687,0.00190892,0.00188196,0.00185598,0.00183098,0.00180693,0.00178379,0.00176152,0.00174009,0.00171944,0.00169952,0.00168027,0.00166163,0.00164355,0.00162595,0.00160879,0.00159199,0.0015755,0.00155927,0.00154323,0.00152734,0.00151156,0.00149584,0.00148014,0.00146444,0], KDS = 0.02;
+function kAiry(s) {
+  s = Math.abs(s) / KDS;
+  var n = KT.length;
+  if (s >= n - 1) return 0;
+  var i = Math.floor(s), f = s - i;
+  var p0 = KT[i > 0 ? i - 1 : 1], p1 = KT[i], p2 = KT[i + 1], p3 = KT[Math.min(i + 2, n - 1)];
+  return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
+}
+var G2 = 4 * Math.LN2;                       /* PSF exp(-G2 r^2), FWHM = 1 */
+function kGauss(s) { return Math.exp(-0.5 * G2 * s * s); }
+function besselJ1(x) {
+  var ax = Math.abs(x), y, a1, a2;
+  if (ax < 8) {
+    y = x * x;
+    a1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * -30.16036606)))));
+    a2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y))));
+    return a1 / a2;
+  }
+  var z = 8 / ax, xx = ax - 2.356194491; y = z * z;
+  a1 = 1 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * -0.240337019e-6)));
+  a2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+  var v = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * a1 - z * Math.sin(xx) * a2);
+  return x < 0 ? -v : v;
+}
+function psfAiry(r) { if (r < 1e-6) return 1; var u = Math.PI * r, j = 2 * besselJ1(u) / u; return j * j; }
+function psfGauss(r) { return Math.exp(-G2 * r * r); }
+var INST = {
+  airy: { k: kAiry, psf: psfAiry, unit: 'λ/D', ref: 1.22, refName: 'Rayleigh' },
+  gauss: { k: kGauss, psf: psfGauss, unit: 'FWHM', ref: 1.0, refName: 'FWHM' }
+};
+
+/* ------------------------------------------------------------------ the pair
+   Sources of amplitude 1 at 0 and rho <= 1 at distance s. For a decreasing isotropic overlap
+   the best single source lies on the segment between them. Returns the costs in these units. */
+function solvePair(k, s, rho) {
+  function h(t) { return k(t) + rho * k(s - t); }
+  var bt = 0, bh = h(0), N = 96, i, t, v;
+  for (i = 1; i <= N; i++) { t = s * i / N; v = h(t); if (v > bh) { bh = v; bt = t; } }
+  var lo = Math.max(0, bt - s / N), hi = Math.min(s, bt + s / N), g = (Math.sqrt(5) - 1) / 2;
+  var c = hi - g * (hi - lo), d = lo + g * (hi - lo), fc = h(c), fd = h(d);
+  for (i = 0; i < 44; i++) {
+    if (fc > fd) { hi = d; d = c; fd = fc; c = hi - g * (hi - lo); fc = h(c); }
+    else { lo = c; c = d; fc = fd; d = lo + g * (hi - lo); fd = h(d); }
+  }
+  t = 0.5 * (lo + hi); v = h(t);
+  if (v < bh) { t = bt; v = bh; }
+  var jP = Math.max(1 + rho * rho + 2 * rho * k(s) - v * v, 1e-12);
+  var jQ = v * v, j1 = 1 + v * v - 2 * v * k(t), j2 = rho * rho + v * v - 2 * rho * v * k(s - t);
+  var m = Math.min(jQ, j1, j2);
+  return { t: t, h: v, jP: jP, jQ: jQ, j1: j1, j2: j2, m: m, D: m - jP,
+           S: rho / Math.sqrt(jP), L: rho / Math.sqrt(Math.max(m, 1e-12)) };
+}
+/* What the observer reports when the fainter source has S/N x times the detection limit:
+   least penalised cost with 0, 1 or 2 sources (C0, C1, C2), one level for every source. */
+function outcome(q, rho, x) {
+  var e2 = (rho / x) * (rho / x);
+  var C0 = q.jP + q.jQ, C1 = q.jP + e2, C2 = 2 * e2;
+  if (C2 <= C1 && C2 <= C0) return 'sep';
+  if (C1 < C0) return (e2 < q.j1 && e2 < q.j2) ? 'false' : 'miss';
+  return 'none';
+}
+
+/* ------------------------------------------------------------------ state */
+var st = { inst: 'airy', s: 0.7, phi: 0.35, rho: 0.5, x: 1.41, tint: true, seed: 12, marks: true, fit: false };
+var VIEW = 2.0;                              /* half-width of the map; the image has the same (HALF) */
+var prof = null;                             /* radial profile for the current instrument and ratio */
+function $(id) { return document.getElementById(id); }
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function rgb(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return [128, 128, 128];
+  var n = parseInt(m[1], 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+function fmt(v) { return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+
+function buildProfile() {
+  var k = INST[st.inst].k, n = 261, r = new Float64Array(n), S = new Float64Array(n), L = new Float64Array(n),
+      D = new Float64Array(n), cls = [], i, q;
+  for (i = 0; i < n; i++) {
+    r[i] = 0.01 + (VIEW * 1.42 - 0.01) * i / (n - 1);
+    q = solvePair(k, r[i], st.rho);
+    S[i] = q.S; L[i] = q.L; D[i] = q.D; cls.push(q);
+  }
+  prof = { r: r, S: S, L: L, D: D, q: cls };
+}
+function profAt(rr) {
+  var r = prof.r, n = r.length, f = (rr - r[0]) / (r[n - 1] - r[0]) * (n - 1);
+  var i = Math.max(0, Math.min(n - 2, Math.floor(f)));
+  return { i: i, f: Math.max(0, Math.min(1, f - i)) };
+}
+function radiusWhere(arr, level) {            /* outermost crossing of a decreasing profile */
+  var r = prof.r, i;
+  for (i = r.length - 2; i >= 0; i--) {
+    if ((arr[i] - level) * (arr[i + 1] - level) <= 0 && arr[i] !== arr[i + 1]) {
+      return r[i] + (level - arr[i]) / (arr[i + 1] - arr[i]) * (r[i + 1] - r[i]);
+    }
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ the image data
+   A noisy image of the two sources: GRID x GRID pixels over +-HALF, unit noise in every pixel. The
+   brighter source sits at the centre and the companion at distance s in direction phi, as on the map. The
+   amplitude of a source is its S/N when it is alone; the image is made for a detection limit ETA.
+   Nothing is drawn here. */
+var GRID = 40, HALF = 2.0, ETA = 5, RSEARCH = 1.85, DR = 0.004;
+var NOISE = null, TAB = {};
+function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeNoise(seed, m) {
+  var r = rng(seed * 7919 + 13), out = new Float32Array(m), i, u, v;
+  for (i = 0; i < m; i++) { u = Math.max(r(), 1e-12); v = r(); out[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  return out;
+}
+function psfTable(name) {
+  if (!TAB[name]) {
+    var f = INST[name].psf, m = Math.ceil(3 * HALF / DR) + 2, t = new Float32Array(m), i;
+    for (i = 0; i < m; i++) t[i] = f(i * DR);
+    TAB[name] = t;
+  }
+  return TAB[name];
+}
+/* the response of a source at (x0, y0), sampled at the pixel centres */
+function psfImage(tab, x0, y0, out) {
+  var px = 2 * HALF / GRID, i, j, dx, dy, r, k, o = 0;
+  for (j = 0; j < GRID; j++) {
+    dy = HALF - (j + 0.5) * px - y0;
+    for (i = 0; i < GRID; i++) {
+      dx = -HALF + (i + 0.5) * px - x0; r = Math.sqrt(dx * dx + dy * dy) / DR; k = r | 0;
+      out[o++] = tab[k] + (r - k) * (tab[k + 1] - tab[k]);
+    }
+  }
+  return out;
+}
+function simulate(name, s, phi, rho, x, noise) {
+  var tab = psfTable(name), m = GRID * GRID, u0 = psfImage(tab, 0, 0, new Float32Array(m)),
+      x2 = s * Math.cos(phi), y2 = s * Math.sin(phi),
+      u1 = u0, u2 = psfImage(tab, x2, y2, new Float32Array(m)),
+      norm = 0, i, a2 = ETA * x, a1 = a2 / rho, val = new Float32Array(m);
+  for (i = 0; i < m; i++) norm += u0[i] * u0[i];
+  norm = Math.sqrt(norm);
+  for (i = 0; i < m; i++) val[i] = (a1 * u1[i] + a2 * u2[i]) / norm + (noise ? noise[i] : 0);
+  return { val: val, x1: 0, y1: 0, x2: x2, y2: y2, a1: a1, a2: a2 };
+}
+
+/* ------------------------------------------------------------------ the fit
+   Least squares fit of 0, 1 or 2 point sources with positive amplitudes to one noisy image. The
+   number kept is the one with the least penalised cost, ETA^2 for every source: the rule of
+   outcome(), applied to the data in place of the average image. R1 and R2 are how much the best
+   one and the best two sources lower the squared residual. */
+function fitSources(d, tab) {
+  var m = GRID * GRID, ua = new Float32Array(m), ub = new Float32Array(m), px = 2 * HALF / GRID,
+      RR = RSEARCH * RSEARCH, last = null;
+  function one(dat, x, y) {
+    if (x * x + y * y > RR) return -1;
+    psfImage(tab, x, y, ua);
+    var g = 0, nn = 0, i;
+    for (i = 0; i < m; i++) { g += dat[i] * ua[i]; nn += ua[i] * ua[i]; }
+    last = { g: g, n: nn };
+    return g > 0 ? g * g / nn : 0;
+  }
+  function two(v) {
+    if (v[0] * v[0] + v[1] * v[1] > RR || v[2] * v[2] + v[3] * v[3] > RR) return -1;
+    psfImage(tab, v[0], v[1], ua); psfImage(tab, v[2], v[3], ub);
+    var gp = 0, gq = 0, pp = 0, qq = 0, pq = 0, i, a, b, ap = 0, aq = 0, r;
+    for (i = 0; i < m; i++) { a = ua[i]; b = ub[i]; gp += d[i] * a; gq += d[i] * b; pp += a * a; qq += b * b; pq += a * b; }
+    var det = pp * qq - pq * pq;
+    if (det > 1e-4 * pp * qq) { ap = (gp * qq - gq * pq) / det; aq = (gq * pp - gp * pq) / det; }
+    if (ap > 0 && aq > 0) r = ap * gp + aq * gq;
+    else {                                    /* one amplitude would be negative: a single source */
+      ap = gp > 0 ? gp / pp : 0; aq = gq > 0 ? gq / qq : 0;
+      if (ap * gp >= aq * gq) { aq = 0; r = ap * gp; } else { ap = 0; r = aq * gq; }
+    }
+    last = { sp: ap * Math.sqrt(pp), sq: aq * Math.sqrt(qq) };
+    return r;
+  }
+  function coarse(dat) {                      /* matched filter on every second pixel */
+    var out = [], i, j, x, y, r;
+    for (j = 0; j < GRID; j += 2) for (i = 0; i < GRID; i += 2) {
+      x = -HALF + (i + 0.5) * px; y = HALF - (j + 0.5) * px; r = one(dat, x, y);
+      if (r > 0) out.push([r, x, y]);
+    }
+    out.sort(function (a, b) { return b[0] - a[0]; });
+    return out;
+  }
+  var D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  function polish(dat, c) {                   /* pattern search down to a hundredth of a pixel */
+    var r = c[0], x = c[1], y = c[2], h = px, k, v, moved;
+    while (h > 0.002) {
+      moved = false;
+      for (k = 0; k < 8; k++) {
+        v = one(dat, x + h * D8[k][0], y + h * D8[k][1]);
+        if (v > r) { r = v; x += h * D8[k][0]; y += h * D8[k][1]; moved = true; break; }
+      }
+      if (!moved) h *= 0.5;
+    }
+    return [r, x, y];
+  }
+  function simplex(v0) {                      /* Nelder-Mead on the four coordinates of a pair */
+    var P = [v0.slice()], F = [-two(v0)], i, j, it, b, w, sw, c, fr, fe, outside,
+        cen = [0, 0, 0, 0], xr = [0, 0, 0, 0], xe = [0, 0, 0, 0];
+    for (i = 0; i < 4; i++) { c = v0.slice(); c[i] += 0.12; P.push(c); F.push(-two(c)); }
+    for (it = 0; it < 240; it++) {
+      b = 0; w = 0;
+      for (i = 1; i < 5; i++) { if (F[i] < F[b]) b = i; if (F[i] > F[w]) w = i; }
+      if (F[w] - F[b] < 0.002) break;
+      sw = b;
+      for (i = 0; i < 5; i++) if (i !== w && F[i] > F[sw]) sw = i;
+      for (j = 0; j < 4; j++) {
+        cen[j] = 0;
+        for (i = 0; i < 5; i++) if (i !== w) cen[j] += 0.25 * P[i][j];
+        xr[j] = 2 * cen[j] - P[w][j];
+      }
+      fr = -two(xr);
+      if (fr < F[b]) {
+        for (j = 0; j < 4; j++) xe[j] = 3 * cen[j] - 2 * P[w][j];
+        fe = -two(xe);
+        if (fe < fr) { P[w] = xe.slice(); F[w] = fe; } else { P[w] = xr.slice(); F[w] = fr; }
+      } else if (fr < F[sw]) { P[w] = xr.slice(); F[w] = fr; }
+      else {
+        outside = fr < F[w];
+        for (j = 0; j < 4; j++) xe[j] = 0.5 * (cen[j] + (outside ? xr[j] : P[w][j]));
+        fe = -two(xe);
+        if (fe < (outside ? fr : F[w])) { P[w] = xe.slice(); F[w] = fe; }
+        else for (i = 0; i < 5; i++) if (i !== b) { for (j = 0; j < 4; j++) P[i][j] = 0.5 * (P[i][j] + P[b][j]); F[i] = -two(P[i]); }
+      }
+    }
+    b = 0;
+    for (i = 1; i < 5; i++) if (F[i] < F[b]) b = i;
+    return [-F[b], P[b]];
+  }
+
+  /* one source: the two highest separate peaks of the matched filter, polished */
+  var cand = coarse(d), s1 = null, i, k, c;
+  if (!cand.length) return { k: 0, R1: 0, R2: 0, src: [] };
+  s1 = polish(d, cand[0]);
+  for (i = 1; i < cand.length; i++) {
+    if (Math.hypot(cand[i][1] - cand[0][1], cand[i][2] - cand[0][2]) > 0.6) {
+      c = polish(d, cand[i]); if (c[0] > s1[0]) s1 = c;
+      break;
+    }
+  }
+  one(d, s1[1], s1[2]);
+  var amp = last.g / last.n, sn1 = last.g / Math.sqrt(last.n), res = new Float32Array(m);
+  for (i = 0; i < m; i++) res[i] = d[i] - amp * ua[i];
+
+  /* two sources: start from the best one plus the highest peak of what it leaves, and from
+     the best one split in two along six directions; refine the three best starts */
+  var starts = [], rc = coarse(res), th, sep, dx, dy, v;
+  if (rc.length) starts.push([s1[1], s1[2], rc[0][1], rc[0][2]]);
+  for (k = 0; k < 6; k++) {
+    th = k * Math.PI / 6;
+    for (sep = 0.35; sep < 1.2; sep += 0.375) {
+      dx = 0.5 * sep * Math.cos(th); dy = 0.5 * sep * Math.sin(th);
+      starts.push([s1[1] + dx, s1[2] + dy, s1[1] - dx, s1[2] - dy]);
+    }
+  }
+  starts = starts.map(function (p) { return [two(p), p]; }).sort(function (a, b) { return b[0] - a[0]; });
+  var s2 = null;
+  for (i = 0; i < 3 && i < starts.length; i++) { c = simplex(starts[i][1]); if (!s2 || c[0] > s2[0]) s2 = c; }
+  v = s2[1]; two(v);
+  var pair = [{ x: v[0], y: v[1], sn: last.sp }, { x: v[2], y: v[3], sn: last.sq }];
+  var both = last.sp > 0 && last.sq > 0, R1 = s1[0], R2 = both ? s2[0] : R1, e2 = ETA * ETA;
+  k = (both && R2 - 2 * e2 >= R1 - e2 && R2 - 2 * e2 >= 0) ? 2 : (R1 - e2 > 0 ? 1 : 0);
+  if (k === 2) pair.sort(function (a, b) { return b.sn - a.sn; });
+  return { k: k, R1: R1, R2: R2, src: k === 2 ? pair : k === 1 ? [{ x: s1[1], y: s1[2], sn: sn1 }] : [] };
+}
+
+/* ------------------------------------------------------------------ drawing the image */
+var STOPS = [[4, 6, 18], [58, 20, 100], [166, 48, 110], [240, 122, 72], [252, 226, 160], [255, 255, 255]];
+function heat(f) {
+  f = Math.max(0, Math.min(1, f)) * (STOPS.length - 1);
+  var i = Math.min(STOPS.length - 2, Math.floor(f));
+  return mix(STOPS[i], STOPS[i + 1], f - i);
+}
+var SCENE = null, FITTED = null, CROSS = false;
+function drawImage(q, what) {
+  var cv = $('img'), N = cv.width, ctx = cv.getContext('2d'), n = GRID, i, c;
+  if (!NOISE) NOISE = makeNoise(st.seed, n * n);
+  SCENE = simulate(st.inst, st.s, st.phi, st.rho, st.x, NOISE);
+  var val = SCENE.val, vmax = 4, off = document.createElement('canvas');
+  off.width = off.height = n;
+  var octx = off.getContext('2d'), img = octx.createImageData(n, n);
+  for (i = 0; i < n * n; i++) if (val[i] > vmax) vmax = val[i];
+  for (i = 0; i < n * n; i++) {
+    c = heat((val[i] + 1.5) / (vmax + 1.5));
+    img.data[4 * i] = c[0]; img.data[4 * i + 1] = c[1]; img.data[4 * i + 2] = c[2]; img.data[4 * i + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, N, N);
+  /* marks: the true positions (rings), where the single source is predicted (cross), and the
+     sources fitted to this very image (diamonds) */
+  var sc = N / (2 * HALF);
+  function at(xx, yy) { return [(xx + HALF) * sc, (HALF - yy) * sc]; }
+  function ringMark(xx, yy) {
+    var p = at(xx, yy);
+    ctx.beginPath(); ctx.arc(p[0], p[1], N / 34, 0, 2 * Math.PI);
+    ctx.lineWidth = N / 110; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
+    ctx.lineWidth = N / 240; ctx.strokeStyle = '#8fe3ff'; ctx.stroke();
+  }
+  function crossMark(xx, yy) {
+    var p = at(xx, yy), r = N / 40;
+    ctx.beginPath(); ctx.moveTo(p[0] - r, p[1] - r); ctx.lineTo(p[0] + r, p[1] + r); ctx.moveTo(p[0] - r, p[1] + r); ctx.lineTo(p[0] + r, p[1] - r);
+    ctx.lineCap = 'round'; ctx.lineWidth = N / 60; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.stroke();
+    ctx.lineWidth = N / 140; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  }
+  function diamondMark(xx, yy) {
+    var p = at(xx, yy), r = N / 20;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r, p[1]); ctx.closePath();
+    ctx.lineJoin = 'round'; ctx.lineWidth = N / 70; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.stroke();
+    ctx.lineWidth = N / 170; ctx.strokeStyle = '#b9ff7a'; ctx.stroke();
+  }
+  CROSS = st.marks && (what === 'false' || what === 'miss');
+  if (st.marks) { ringMark(SCENE.x1, SCENE.y1); ringMark(SCENE.x2, SCENE.y2); }
+  if (CROSS) {
+    var f = st.s > 0 ? q.t / st.s : 0;
+    crossMark(SCENE.x1 + f * (SCENE.x2 - SCENE.x1), SCENE.y1 + f * (SCENE.y2 - SCENE.y1));
+  }
+  FITTED = st.fit ? fitSources(val, psfTable(st.inst)) : null;
+  if (FITTED) FITTED.src.forEach(function (p) { diamondMark(p.x, p.y); });
+}
+
+/* ------------------------------------------------------------------ the map */
+function drawMap() {
+  var cv = $('map'), n = cv.width, ctx = cv.getContext('2d'), I = INST[st.inst];
+  var lo = rgb(css('--map-lo')), hi = rgb(css('--map-hi')), cSep = rgb(css('--sep')), cFalse = rgb(css('--false')),
+      cMiss = rgb(css('--miss')), cNone = rgb(css('--none')), line = css('--map-line'), red = css('--false'), ink = css('--ink');
+  var small = 200, off = document.createElement('canvas'); off.width = off.height = small;
+  var octx = off.getContext('2d'), img = octx.createImageData(small, small), i, j, x, y, rr, p, S, c, w, q, o;
+  for (j = 0; j < small; j++) for (i = 0; i < small; i++) {
+    x = -VIEW + (i + 0.5) * 2 * VIEW / small; y = VIEW - (j + 0.5) * 2 * VIEW / small;
+    rr = Math.hypot(x, y); p = profAt(rr);
+    S = prof.S[p.i] + (prof.S[p.i + 1] - prof.S[p.i]) * p.f;
+    w = Math.max(0, Math.min(1, Math.log(Math.max(S, 1)) / Math.log(100)));
+    c = mix(lo, hi, Math.pow(w, 0.8));
+    if (st.tint) {
+      q = prof.q[p.f < 0.5 ? p.i : p.i + 1]; o = outcome(q, st.rho, st.x);
+      c = mix(c, o === 'sep' ? cSep : o === 'false' ? cFalse : o === 'miss' ? cMiss : cNone, 0.62);
+    }
+    o = 4 * (j * small + i); img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.clearRect(0, 0, n, n); ctx.drawImage(off, 0, 0, n, n);
+  var sc = n / (2 * VIEW), cx = n / 2, cy = n / 2;
+  function ring(r, col, lw, dash) { ctx.beginPath(); ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.arc(cx, cy, r * sc, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.font = '600 ' + Math.round(n / 30) + 'px ' + css('--sans'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  [1.5, 2, 5, 10].forEach(function (lev, kk) {
+    var r = radiusWhere(prof.S, lev);
+    if (r === null || r > VIEW) return;
+    ring(r, line, n / 400);
+    var ang = -Math.PI / 2 - 0.5 - 0.35 * kk, tx = cx + r * sc * Math.cos(ang), ty = cy + r * sc * Math.sin(ang), t = String(lev);
+    var tw = ctx.measureText(t).width + n / 60;
+    ctx.fillStyle = css('--surface'); ctx.globalAlpha = 0.85; ctx.fillRect(tx - tw / 2, ty - n / 50, tw, n / 25); ctx.globalAlpha = 1;
+    ctx.fillStyle = ink; ctx.fillText(t, tx, ty);
+  });
+  ring(I.ref, ink, n / 500, [n / 80, n / 80]);
+  ctx.fillStyle = ink; ctx.globalAlpha = 0.75; ctx.font = Math.round(n / 34) + 'px ' + css('--sans');
+  ctx.fillText(I.refName, cx + I.ref * sc * 0.72, cy + I.ref * sc * 0.72 + n / 34); ctx.globalAlpha = 1;
+  /* edge of the region where falling short gives a false source */
+  var r = prof.r;
+  for (i = 0; i < r.length - 1; i++) {
+    if ((prof.D[i] > 0) !== (prof.D[i + 1] > 0)) {
+      var re = r[i] + (0 - prof.D[i]) / (prof.D[i + 1] - prof.D[i]) * (r[i + 1] - r[i]);
+      if (re < VIEW) ring(re, red, n / 150);
+    }
+  }
+  /* the source and the companion */
+  ctx.strokeStyle = ink; ctx.lineWidth = n / 200; ctx.beginPath();
+  ctx.moveTo(cx - n / 45, cy); ctx.lineTo(cx + n / 45, cy); ctx.moveTo(cx, cy - n / 45); ctx.lineTo(cx, cy + n / 45); ctx.stroke();
+  var px = cx + st.s * sc * Math.cos(st.phi), py = cy - st.s * sc * Math.sin(st.phi);
+  ctx.beginPath(); ctx.arc(px, py, n / 42, 0, 2 * Math.PI); ctx.fillStyle = css('--surface'); ctx.fill();
+  ctx.lineWidth = n / 150; ctx.strokeStyle = ink; ctx.stroke();
+  /* scale bar */
+  ctx.fillStyle = ink; ctx.font = Math.round(n / 32) + 'px ' + css('--sans'); ctx.textAlign = 'left';
+  ctx.fillRect(n * 0.05, n * 0.945, sc, n / 250); ctx.fillText('1 ' + I.unit, n * 0.05, n * 0.915);
+}
+
+/* ------------------------------------------------------------------ the bar and the texts */
+var XMIN = 0.5, XMAX = 31.6;
+function pos(v) { return 100 * (Math.log(Math.max(XMIN, Math.min(XMAX, v))) - Math.log(XMIN)) / (Math.log(XMAX) - Math.log(XMIN)); }
+function render() {
+  var I = INST[st.inst], q = solvePair(I.k, st.s, st.rho), what = outcome(q, st.rho, st.x), hasWin = q.D > 0;
+  var S = q.S, L = hasWin ? q.L : S;
+  /* zones */
+  var pL = pos(L), pS = pos(S);
+  $('z-miss').style.width = pL + '%'; $('z-false').style.width = Math.max(0, pS - pL) + '%'; $('z-sep').style.width = (100 - pS) + '%';
+  $('z-miss').textContent = pL > 16 ? 'fainter one missed' : '';
+  $('z-false').textContent = pS - pL > 17 ? 'one false source' : '';
+  $('z-sep').textContent = 100 - pS > 14 ? 'separated' : '';
+  $('marker').style.left = pos(st.x) + '%';
+  var sc = '';
+  [1, 3, 10, 30].forEach(function (t) { sc += '<span style="left:' + pos(t) + '%">' + t + '</span>'; });
+  if (hasWin && pS - pL > 5) sc += '<span class="edge" style="left:' + pL + '%">L</span>';
+  sc += '<span class="edge" style="left:' + pS + '%">S</span>';
+  $('scale').innerHTML = sc;
+  /* verdict */
+  var T = { sep: 'Two sources, separated', 'false': 'One source that does not exist', miss: 'One real source, the fainter one missed', none: 'Nothing detected' };
+  var Dsc = {
+    sep: 'The data cannot be explained by a single source. The observer reports both.',
+    'false': 'One source explains the data, and it can be told from each real one: a phantom between the two, brighter than both.',
+    miss: 'One source explains the data, and it cannot be told from the brighter real one. The fainter is not seen; nothing false is reported.',
+    none: 'Even the pair together is below the detection limit.'
+  };
+  var vd = $('verdict'); vd.className = 'verdict ' + what; $('verdict-t').textContent = T[what]; $('verdict-d').textContent = Dsc[what];
+  /* readouts */
+  $('o-sep').textContent = st.s.toFixed(2) + ' ' + I.unit;
+  $('o-rho').textContent = st.rho >= 0.1 ? st.rho.toFixed(2) : st.rho.toFixed(3);
+  $('o-x').textContent = fmt(st.x) + ' ×';
+  $('r-s').textContent = fmt(S) + ' ×';
+  $('r-l').textContent = hasWin ? fmt(L) + ' ×' : 'never';
+  $('r-t').textContent = '× ' + fmt(S * S);
+  $('legend').innerHTML = (st.tint
+    ? '<span><i class="l-sep"></i>separated</span><span><i class="l-false"></i>one false source</span><span><i class="l-miss"></i>fainter one missed</span>'
+    : '<span>darker: more S/N needed (rings at 1.5, 2, 5, 10)</span>') +
+    '<span><i class="l-edge"></i>inside: too little S/N gives a false source</span>';
+  drawImage(q, what); drawMap();
+  /* what the marks on the image are, and what the fit of this image gives */
+  var lg = '';
+  if (st.marks) lg += '<span><b class="sym">&#9675;</b>the two real sources</span>';
+  if (CROSS) lg += '<span><b class="sym">&#10005;</b>the single source predicted</span>';
+  if (st.fit) lg += '<span><b class="sym">&#9671;</b>fitted to this image</span>';
+  $('legend-img').innerHTML = lg || '<span>the image alone, as the observer gets it</span>';
+  var fo = $('fit-out');
+  fo.hidden = !st.fit;
+  if (FITTED) {
+    var sn = function (v) { return v >= 100 ? v.toFixed(0) : v.toFixed(1); }, a = FITTED.src;
+    fo.innerHTML = 'Fit of this image: <b>' + (FITTED.k === 2 ? 'two sources</b>, S/N ' + sn(a[0].sn) + ' and ' + sn(a[1].sn)
+      : FITTED.k === 1 ? 'one source</b>, S/N ' + sn(a[0].sn) : 'nothing</b> above the detection limit') + '.' +
+      (st.marks ? ' The real ones: S/N ' + sn(SCENE.a1) + ' and ' + sn(SCENE.a2) + '.' : '') +
+      (FITTED.k !== { sep: 2, 'false': 1, miss: 1, none: 0 }[what] ? ' <span class="other">The noise of this image puts it on the other side of an edge.</span>' : '');
+  }
+}
+
+/* ------------------------------------------------------------------ controls */
+function setFromInputs() {
+  st.s = parseFloat($('c-sep').value); st.rho = Math.pow(10, parseFloat($('c-rho').value)); st.x = Math.pow(10, parseFloat($('c-x').value));
+}
+function onRho() { setFromInputs(); buildProfile(); render(); }
+$('c-sep').addEventListener('input', function () { setFromInputs(); render(); });
+$('c-x').addEventListener('input', function () { setFromInputs(); render(); });
+$('c-rho').addEventListener('input', onRho);
+function setInst(name) {
+  st.inst = name; $('b-airy').setAttribute('aria-pressed', name === 'airy'); $('b-gauss').setAttribute('aria-pressed', name === 'gauss');
+  buildProfile(); render();
+}
+$('b-airy').addEventListener('click', function () { setInst('airy'); });
+$('b-gauss').addEventListener('click', function () { setInst('gauss'); });
+$('b-tint').addEventListener('click', function () { st.tint = !st.tint; this.setAttribute('aria-pressed', st.tint); render(); });
+$('b-marks').addEventListener('click', function () { st.marks = !st.marks; this.setAttribute('aria-pressed', st.marks); render(); });
+$('b-fit').addEventListener('click', function () { st.fit = !st.fit; this.setAttribute('aria-pressed', st.fit); render(); });
+$('img').addEventListener('click', function () { st.seed++; NOISE = null; render(); });
+$('img').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); st.seed++; NOISE = null; render(); } });
+(function () {
+  var cv = $('map'), down = false;
+  function move(e) {
+    var b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 2 * VIEW - VIEW, y = VIEW - (e.clientY - b.top) / b.height * 2 * VIEW;
+    var r = Math.max(0.05, Math.min(1.6, Math.hypot(x, y)));
+    st.s = r; st.phi = Math.atan2(y, x); $('c-sep').value = r.toFixed(2); render();
+  }
+  cv.addEventListener('pointerdown', function (e) { down = true; try { cv.setPointerCapture(e.pointerId); } catch (err) {} cv.style.cursor = 'grabbing'; move(e); });
+  cv.addEventListener('pointermove', function (e) { if (down) move(e); });
+  function up() { down = false; cv.style.cursor = 'grab'; }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('keydown', function (e) {
+    var d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.02 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.02 : 0;
+    if (!d) return;
+    e.preventDefault(); st.s = Math.max(0.05, Math.min(1.6, st.s + d)); $('c-sep').value = st.s.toFixed(2); render();
+  });
+})();
+/* redraw the canvases when the theme changes */
+try {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (err) {}
+
+setFromInputs(); buildProfile(); render();
+})();
+</script>
+
+</body>
+</html>
